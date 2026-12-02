@@ -16,9 +16,9 @@
   "calls": 0,
   "cursor_utc": null,
   "process_call_highwater": {},
-  "authorized_batch": 0,
-  "authorized_process_id": null,
-  "calls_ceiling": 0,
+  "authorized_batch": 1,
+  "authorized_process_id": "0573cb070a194878a714ab9b9a6f80e3",
+  "calls_ceiling": 200,
   "created_for": "explicit bounded qualification; not full weekly ranking",
   "previous_closed_manifest": "checkpoint_events/v2-2026-11-23-r2/closed_manifest.json"
 }
