@@ -49,7 +49,8 @@ STATE = {
     "status": "starting", "mode": MODE, "started_utc": None, "ended_utc": None,
     "calls": 0, "selected": 0, "eligible": 0, "completed_models": 0,
     "current_model": None, "errors": [], "ranking": [], "excluded": [],
-    "method": "behavior-suite-12-cases, repeats=5 (full) or 1 (smoke); anti-loop-adapted-160+40 only full / global-v3",
+    "method": "behavior-suite-12-cases, repeats=5 (full) or 1 (smoke); anti-loop-adapted-160+40 only full / global-v4",
+    "global_formula": "0.40P+0.20V+0.40T; demand excluded",
     "notice": "Poder/demanda: referencias historicas de calibracion, no mediciones nuevas. Latencia y resultados: exclusivamente esta ejecucion.",
     "workers": WORKERS, "socket_timeout_s": SOCKET_TIMEOUT, "probe_max_tokens": PROBE_TOKENS, "repeats": CASE_REPEATS,
 }
@@ -549,7 +550,7 @@ def compute_ranking():
             v = 100 if tmin == tmax else 100*(math.log1p(tmax)-math.log1p(lat[m]))/(math.log1p(tmax)-math.log1p(tmin))
             v = max(0, min(100, v))
         p,d = SCORES.get(m, SCORES.get(clean_id(m), (None,None)))
-        g = .35*p + .15*(100-d) + .15*v + .35*t if None not in (p,d,v,t) else None
+        g = .40*p + .20*v + .40*t if None not in (p,v,t) else None
         probes = [r for r in STATE.get("probes", []) if r["model"] == m and r["ok"]]
         t0 = statistics.mean(r["elapsed_s"] for r in probes) if probes else None
         def rnd(x, digits):
@@ -570,14 +571,63 @@ def compute_ranking():
     STATE["completed_models"] = len(STATE["models_done"])
 
 
+QUALIFICATION_MODELS = (
+    "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+)
+QUALIFICATION_PLANNED = {"behavior": 12, "anti_loop": 8, "recovery": 4}
+QUALIFICATION_CALL_CAP = 200
+
+
+def configure_run_profile(obj):
+    """Opt-in bounded qualification; never silently shorten a full benchmark."""
+    global MODE, CASE_REPEATS, PLANNED
+    profile = obj.get("profile", "standard")
+    if profile == "standard":
+        return
+    if profile != "qualification-v1":
+        raise ValueError("unknown run profile")
+    if obj.get("qualification_models") != list(QUALIFICATION_MODELS):
+        raise ValueError("qualification model set mismatch")
+    if obj.get("qualification_planned") != QUALIFICATION_PLANNED:
+        raise ValueError("qualification plan mismatch")
+    if not 0 <= obj.get("calls", -1) <= obj.get("calls_ceiling", -1) <= QUALIFICATION_CALL_CAP:
+        raise ValueError("qualification cap exceeded")
+    if obj.get("authorized_batch") != 1:
+        raise ValueError("qualification requires exactly one authorization")
+    MODE = "qualification"
+    CASE_REPEATS = 1
+    PLANNED = dict(QUALIFICATION_PLANNED)
+    STATE.update({"mode": MODE, "repeats": CASE_REPEATS,
+                  "method": "qualification-v1: two fixed models, 12 behavior / 8 anti-loop / 4 recovery each",
+                  "qualification": True, "qualification_planned": dict(PLANNED),
+                  "global_formula": "0.40P+0.20V+0.40T; demand excluded"})
+
+
+def qualification_pass():
+    if MODE != "qualification":
+        return False
+    if set(STATE.get("eligible_models", [])) != set(QUALIFICATION_MODELS):
+        return False
+    if len(STATE.get("probes", [])) != 6 or not all(p["ok"] for p in STATE["probes"]):
+        return False
+    expected = {(m, phase, n, r) for m in QUALIFICATION_MODELS for n,p,e,r,phase in planned_cases()}
+    actual = {trial_key(r) for r in RAW}
+    return (len(expected) == 48 and len(RAW) == 48 and expected == actual
+            and all(r["status"] not in NON_EVALUABLE for r in RAW)
+            and 0 < STATE["calls"] <= QUALIFICATION_CALL_CAP)
+
+
 def planned_cases():
     # Interleave phases and families: a bounded slice reaches every phase.
     b = [(n,p,e,r,"behavior") for r in range(CASE_REPEATS) for n,p,e in cases()]
     a, c = [], []
-    if MODE == "full":
+    if MODE in ("full", "qualification"):
         for n,p,e in anti_cases():
             phase = "recovery" if n.startswith("recovery_") else "anti_loop"
             (c if phase == "recovery" else a).append((n,p,e,0,phase))
+    if MODE == "qualification":
+        a, c = a[:PLANNED["anti_loop"]], c[:PLANNED["recovery"]]
     # Cover all phases early, then preserve the planned counts.
     out = []
     while b or a or c:
@@ -603,7 +653,11 @@ def discover():
     only = [m.strip() for m in os.getenv("BENCHMARK_MODEL_IDS", "").split(",") if m.strip()]
     if only:
         possible = [m for m in only if m in set(possible)]
-    if MAX_MODELS:
+    if MODE == "qualification":
+        possible = [m for m in QUALIFICATION_MODELS if m in possible]
+        if len(possible) != len(QUALIFICATION_MODELS):
+            raise RuntimeError("qualification model unavailable")
+    elif MAX_MODELS:
         possible = possible[:MAX_MODELS]
     if not possible:
         raise RuntimeError("empty live inventory")
@@ -754,6 +808,7 @@ def runner():
             if not batch_authorized(obj,PROCESS_ID,last_batch):
                 time.sleep(20)
                 continue
+            configure_run_profile(obj)
             locked_run=RUN_ID
             previous_calls=STATE["calls"]
             previous_keys={trial_key(r) for r in RAW}
@@ -789,8 +844,12 @@ def runner():
                     raise BudgetReached("idle_window_exhausted")
                 run_segment()
                 compute_ranking()
-                STATE["status"]="completed" if (MODE=="probe" or (STATE["eligible"] and all(
-                    not r["provisional"] for r in STATE["ranking"]))) else "completed_with_gaps"
+                if MODE == "qualification":
+                    STATE["qualification_pass"] = qualification_pass()
+                    STATE["status"] = "completed" if STATE["qualification_pass"] else "completed_with_gaps"
+                else:
+                    STATE["status"]="completed" if (MODE=="probe" or (STATE["eligible"] and all(
+                        not r["provisional"] for r in STATE["ranking"]))) else "completed_with_gaps"
                 announce_summary()
                 return
             except BudgetReached as exc:
@@ -803,6 +862,12 @@ def runner():
                     return
                 if reason=="week_boundary":
                     STATE["status"]="week_ended"
+                    announce_summary()
+                    return
+                if MODE == "qualification":
+                    STATE["qualification_pass"] = False
+                    STATE["status"] = "completed_with_gaps"
+                    STATE["errors"].append(reason)
                     announce_summary()
                     return
                 STATE["status"]="awaiting_checkpoint"
@@ -819,6 +884,7 @@ def runner():
 
 
 def selftest():
+    global MODE, CASE_REPEATS, PLANNED
     from collections import Counter
     assert weekly_id(dt.datetime(2026,11,30,3,59,tzinfo=dt.timezone.utc)) == "v2-2026-11-23"
     assert weekly_id(dt.datetime(2026,11,30,4,0,tzinfo=dt.timezone.utc)) == "v2-2026-11-30"
@@ -894,6 +960,25 @@ def selftest():
         STATE.clear()
         STATE.update(state_before)
         RAW[:] = raw_before
+    prior_profile = (MODE, CASE_REPEATS, PLANNED, dict(STATE))
+    try:
+        configure_run_profile({"profile":"qualification-v1", "qualification_models":list(QUALIFICATION_MODELS),
+            "qualification_planned":dict(QUALIFICATION_PLANNED), "calls":0, "calls_ceiling":200, "authorized_batch":1})
+        qp = planned_cases()
+        assert len(qp) == 24 and Counter(x[4] for x in qp) == QUALIFICATION_PLANNED
+        assert len({(x[0],x[3],x[4]) for x in qp}) == 24
+        assert not qualification_pass()
+        try:
+            configure_run_profile({"profile":"qualification-v1", "qualification_models":list(QUALIFICATION_MODELS),
+                "qualification_planned":dict(QUALIFICATION_PLANNED), "calls":0, "calls_ceiling":201, "authorized_batch":1})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("qualification cap not enforced")
+    finally:
+        MODE, CASE_REPEATS, PLANNED, prior_state = prior_profile
+        STATE.clear()
+        STATE.update(prior_state)
     print("BENCHMARK_SELFTEST_OK", flush=True)
 
 
