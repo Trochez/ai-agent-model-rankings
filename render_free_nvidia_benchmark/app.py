@@ -593,6 +593,8 @@ QUALIFICATION_MODELS = (
 )
 QUALIFICATION_PLANNED = {"behavior": 12, "anti_loop": 8, "recovery": 4}
 QUALIFICATION_CALL_CAP = 200
+RECOVERY_PROFILE = "qualification-resume-v1"
+RECOVERY_BATCH_TRIALS = 24
 
 
 def configure_run_profile(obj):
@@ -601,7 +603,7 @@ def configure_run_profile(obj):
     profile = obj.get("profile", "standard")
     if profile == "standard":
         return
-    if profile != "qualification-v1":
+    if profile not in ("qualification-v1", RECOVERY_PROFILE):
         raise ValueError("unknown run profile")
     if obj.get("qualification_models") != list(QUALIFICATION_MODELS):
         raise ValueError("qualification model set mismatch")
@@ -609,14 +611,14 @@ def configure_run_profile(obj):
         raise ValueError("qualification plan mismatch")
     if not 0 <= obj.get("calls", -1) <= obj.get("calls_ceiling", -1) <= QUALIFICATION_CALL_CAP:
         raise ValueError("qualification cap exceeded")
-    if obj.get("authorized_batch") != 1:
-        raise ValueError("qualification requires exactly one authorization")
+    if obj.get("authorized_batch") not in ((1,2,3) if profile == RECOVERY_PROFILE else (1,)):
+        raise ValueError("qualification batch out of range")
     MODE = "qualification"
     CASE_REPEATS = 1
     PLANNED = dict(QUALIFICATION_PLANNED)
     STATE.update({"mode": MODE, "repeats": CASE_REPEATS,
                   "method": "qualification-v1: two fixed models, 12 behavior / 8 anti-loop / 4 recovery each",
-                  "qualification": True, "qualification_planned": dict(PLANNED),
+                  "qualification": True, "qualification_profile": profile, "qualification_planned": dict(PLANNED),
                   "global_formula": "0.40P+0.20V+0.40T; demand excluded"})
 
 
@@ -730,10 +732,13 @@ def run_segment():
     completed_here = 0
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         while True:
-            if error is None and not should_stop():
+            remaining = (RECOVERY_BATCH_TRIALS-completed_here-len(active)
+                         if STATE.get("qualification_profile") == RECOVERY_PROFILE and BATCH == 1
+                         else WORKERS)
+            if error is None and not should_stop() and remaining > 0:
                 ready = sorted((m for m in eligible if pending[m] and m not in busy),
                                key=lambda m:(progress[m],eligible.index(m)))
-                for m in ready[:max(0,WORKERS-len(active))]:
+                for m in ready[:max(0,min(remaining,WORKERS-len(active)))]:
                     job = pool.submit(one_trial,*pending[m].pop(0))
                     active[job] = m
                     busy.add(m)
@@ -757,6 +762,8 @@ def run_segment():
     if error:
         raise error
     if any(pending.values()):
+        if STATE.get("qualification_profile") == RECOVERY_PROFILE and BATCH == 1 and completed_here == RECOVERY_BATCH_TRIALS:
+            raise BudgetReached("qualification_planned_yield")
         if STATE["calls"] >= MAX_TOTAL_CALLS:
             raise BudgetReached("max_total_calls")
         raise BudgetReached("max_segment_runtime" if time.monotonic()-START>=BATCH_SECONDS else "max_segment_calls")
@@ -1023,10 +1030,10 @@ def durable_batch(ledger, claim, dispatched_at):
                       "checkpoint_source": "supabase_ledger"})
         if weekly_id() != RUN_ID[:13]:
             raise BudgetReached("week_boundary")
-        if claim.get("profile") not in ("standard", "qualification-v1"):
+        if claim.get("profile") not in ("standard", "qualification-v1", RECOVERY_PROFILE):
             raise ValueError("invalid durable profile")
-        if claim["profile"] == "qualification-v1":
-            configure_run_profile({"profile":"qualification-v1",
+        if claim["profile"] in ("qualification-v1", RECOVERY_PROFILE):
+            configure_run_profile({"profile":claim["profile"],
                 "qualification_models":list(QUALIFICATION_MODELS),
                 "qualification_planned":dict(QUALIFICATION_PLANNED),
                 "calls":CALL_BASE,"calls_ceiling":BATCH_CEILING,"authorized_batch":BATCH})
@@ -1040,6 +1047,7 @@ def durable_batch(ledger, claim, dispatched_at):
         SEGMENT_CALLS = 0
         BATCH_SECONDS = batch_window(START, dispatched_at, BOOT_MONO, MAX_SECONDS, SOCKET_TIMEOUT)
         STATE["batch_window_s"] = round(BATCH_SECONDS,1)
+        STATE["restored_trials"] = len(RAW)
         print("BENCHMARK_RUN_START " + json.dumps({"run_id":RUN_ID,"schema":SCHEMA,
               "batch":BATCH,"process_id":PROCESS_ID,"call_base":CALL_BASE,"mode":MODE,
               "controller":"supabase_ledger","workers":WORKERS,
@@ -1063,7 +1071,7 @@ def durable_batch(ledger, claim, dispatched_at):
             status = "partial_budget"
         elif MODE == "qualification":
             STATE["qualification_pass"] = False
-            status = "completed_with_gaps"
+            status = "queued" if claim.get("profile") == RECOVERY_PROFILE and BATCH < claim.get("max_batches", 0) else "completed_with_gaps"
         else:
             status = "queued"
         compute_ranking()
