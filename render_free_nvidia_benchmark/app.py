@@ -6,6 +6,8 @@ No endpoint can trigger a new run. Results are public benchmark data, NOT creden
 The ephemeral filesystem is not durable; JSON summary is also emitted to Render logs.
 """
 import csv
+import copy
+import durable_controller as dc
 from concurrent.futures import ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 import datetime as dt
 import io
@@ -42,6 +44,11 @@ CASE_REPEATS = 1 if MODE == "smoke" else 5
 WORKERS = max(1, min(4, int(os.getenv("BENCHMARK_WORKERS", "3"))))
 PROBE_TOKENS = int(os.getenv("PROBE_MAX_TOKENS", "1024"))
 CALL_LOCK = threading.Lock()
+DURABLE_ENABLED = os.getenv("BENCHMARK_DURABLE_CONTROLLER", "0") == "1"
+DURABLE_READY = False
+DISPATCH_LOCK = threading.Lock()
+LEDGER = None
+STATE_TEMPLATE = None
 GLOBAL_FIELDS = ["nombre modelo", "poder", "demanda",
                  "tiempo de respuesta promedio", "mediana tiempo respuesta en pruebas",
                  "velocidad", "indicador de pruebas", "indicador global"]
@@ -130,7 +137,14 @@ def api(path, body=None, timeout=SOCKET_TIMEOUT):
             raise BudgetReached("max_segment_calls")
         if time.monotonic() - START >= BATCH_SECONDS:
             raise BudgetReached("max_segment_runtime")
-        STATE["calls"] += 1
+        if LEDGER is not None:
+            reserved = LEDGER.reserve()
+            if reserved != STATE["calls"] + 1:
+                LEDGER.failed.set()
+                raise dc.LedgerError("reservation counter mismatch")
+            STATE["calls"] = reserved
+        else:
+            STATE["calls"] += 1
         SEGMENT_CALLS += 1
         # Count reservations before network I/O; conservative even on abrupt termination.
         print("BENCHMARK_API_RESERVED " + json.dumps({"run_id":RUN_ID,"process_id":PROCESS_ID,
@@ -356,6 +370,8 @@ def journal(kind, data):
              "data": data, "calls": calls, "utc": now(),
              "process_id": PROCESS_ID, "call_base": CALL_BASE,
              "process_calls": calls - CALL_BASE}
+    if LEDGER is not None:
+        LEDGER.append(event)
     print("BENCHMARK_CHECKPOINT " + json.dumps(event, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
@@ -449,11 +465,11 @@ def checkpoint_events(obj, load_part):
     return events
 
 
-def restore(quiet=False, remote=False, reader=None):
+def restore(quiet=False, remote=False, reader=None, source_override=None):
     # The deployed checkout is immutable. On real startup load the live manifest
     # and all referenced immutable shards, then apply atomically in memory.
     # If the remote read fails, fail closed rather than replay thousands of calls.
-    local = json.loads(CHECKPOINT.read_text(encoding="utf-8")) if CHECKPOINT.exists() else None
+    local = json.loads(CHECKPOINT.read_text(encoding="utf-8")) if source_override is None and CHECKPOINT.exists() else None
     if remote:
         reader = reader or remote_json
         obj = reader("checkpoint.json")
@@ -465,7 +481,7 @@ def restore(quiet=False, remote=False, reader=None):
             if int(obj.get("calls",0)) < int(local.get("calls",0)) or not set(local.get("parts",[])).issubset(obj.get("parts",[])):
                 raise ValueError("remote manifest regressed")
         load = reader
-        source = "github_live"
+        source = source_override or "github_live"
     else:
         if local is None:
             return
@@ -982,7 +998,161 @@ def selftest():
     print("BENCHMARK_SELFTEST_OK", flush=True)
 
 
+def durable_batch(ledger, claim, dispatched_at):
+    """Execute one fenced batch. SQL is authoritative only in opt-in durable mode."""
+    global LEDGER, RUN_ID, START, CALL_BASE, BATCH, BATCH_CEILING, BATCH_SECONDS
+    global MODE, CASE_REPEATS, PLANNED, SEGMENT_CALLS
+    LEDGER = ledger
+    status = "failed"
+    reason = "unknown"
+    try:
+        STATE.clear()
+        STATE.update(copy.deepcopy(STATE_TEMPLATE))
+        RAW.clear()
+        AUTH_FAILED.clear()
+        RUN_ID = claim["run_id"]
+        CALL_BASE = claim["calls"]
+        BATCH = claim["batch"]
+        BATCH_CEILING = claim["calls_ceiling"]
+        MODE = "full"
+        CASE_REPEATS = 5
+        PLANNED = {"behavior": 60, "anti_loop": 160, "recovery": 40}
+        STATE.update({"run_id": RUN_ID, "calls": CALL_BASE, "call_base": CALL_BASE,
+                      "batch": BATCH, "segments": BATCH, "started_utc": now(),
+                      "status": "restoring_checkpoint", "mode": MODE, "repeats": 5,
+                      "checkpoint_source": "supabase_ledger"})
+        if weekly_id() != RUN_ID[:13]:
+            raise BudgetReached("week_boundary")
+        if claim.get("profile") not in ("standard", "qualification-v1"):
+            raise ValueError("invalid durable profile")
+        if claim["profile"] == "qualification-v1":
+            configure_run_profile({"profile":"qualification-v1",
+                "qualification_models":list(QUALIFICATION_MODELS),
+                "qualification_planned":dict(QUALIFICATION_PLANNED),
+                "calls":CALL_BASE,"calls_ceiling":BATCH_CEILING,"authorized_batch":BATCH})
+        events = ledger.read_events(claim["event_count"])
+        restored = {"schema":SCHEMA,"run_id":RUN_ID,"calls":CALL_BASE,"events":events}
+        restore(remote=True, reader=lambda _: restored, source_override="supabase_ledger")
+        if STATE["calls"] != CALL_BASE:
+            ledger.failed.set()
+            raise dc.LedgerError("restored calls disagree with reservation ledger")
+        START = time.monotonic()
+        SEGMENT_CALLS = 0
+        BATCH_SECONDS = batch_window(START, dispatched_at, BOOT_MONO, MAX_SECONDS, SOCKET_TIMEOUT)
+        STATE["batch_window_s"] = round(BATCH_SECONDS,1)
+        print("BENCHMARK_RUN_START " + json.dumps({"run_id":RUN_ID,"schema":SCHEMA,
+              "batch":BATCH,"process_id":PROCESS_ID,"call_base":CALL_BASE,"mode":MODE,
+              "controller":"supabase_ledger","workers":WORKERS,
+              "max_segment_seconds":round(BATCH_SECONDS,1)}),flush=True)
+        if BATCH_SECONDS < 30:
+            raise BudgetReached("idle_window_exhausted")
+        run_segment()
+        compute_ranking()
+        if MODE == "qualification":
+            STATE["qualification_pass"] = qualification_pass()
+            status = "completed" if STATE["qualification_pass"] else "completed_with_gaps"
+        else:
+            status = "completed" if (STATE["eligible"] and all(
+                not r["provisional"] for r in STATE["ranking"])) else "completed_with_gaps"
+        reason = "plan_exhausted"
+    except BudgetReached as exc:
+        reason = str(exc)
+        if reason == "week_boundary":
+            status = "week_ended"
+        elif reason == "max_total_calls" or STATE["calls"] >= claim.get("max_calls", 7000):
+            status = "partial_budget"
+        elif MODE == "qualification":
+            STATE["qualification_pass"] = False
+            status = "completed_with_gaps"
+        else:
+            status = "queued"
+        compute_ranking()
+    except Exception as exc:
+        reason = type(exc).__name__
+        status = "failed"
+        STATE["errors"].append(reason)
+    finally:
+        try:
+            STATE["status"] = status
+            STATE["current_model"] = None
+            STATE["ended_utc"] = now()
+            STATE["process_calls"] = max(0,STATE["calls"]-CALL_BASE)
+            STATE["batch_reason"] = reason
+            if ledger.failed.is_set():
+                raise dc.LedgerError("cannot confirm durable state")
+            summary = {k:v for k,v in STATE.items() if k not in ("models_selected","probes")}
+            status = ledger.finish(status, summary)
+            STATE["status"] = status
+            if status == "queued":
+                print("BENCHMARK_BATCH_DONE " + json.dumps({"run_id":RUN_ID,"batch":BATCH,
+                    "reason":reason,"calls":STATE["calls"],"trials":len(RAW),
+                    "process_id":PROCESS_ID,"call_base":CALL_BASE,
+                    "process_calls":STATE["calls"]-CALL_BASE,"controller":"supabase_ledger"}),flush=True)
+            else:
+                announce_summary()
+        except Exception:
+            STATE["status"] = "checkpoint_unavailable"
+            print("DURABLE_CHECKPOINT_UNAVAILABLE " + json.dumps({
+                "run_id":ledger.run_id,"batch":claim["batch"],"process_id":PROCESS_ID}),flush=True)
+        finally:
+            LEDGER = None
+            DISPATCH_LOCK.release()
+
+
 class Handler(BaseHTTPRequestHandler):
+    def dispatch_reply(self, status, data):
+        raw = json.dumps(data,separators=(",",":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(raw)))
+        self.send_header("Cache-Control","no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):
+        # This endpoint is disabled unless explicitly configured. No arbitrary
+        # commands, credentials, model parameters or URLs can be sent in the body.
+        if self.path != "/batch/dispatch" or not DURABLE_ENABLED:
+            self.dispatch_reply(404,{"status":"disabled"})
+            return
+        if not DURABLE_READY:
+            self.dispatch_reply(503,{"status":"not_configured"})
+            return
+        if not dc.authorized_header(self.headers.get("Authorization"),
+                                    os.getenv("BENCHMARK_DISPATCH_TOKEN","")):
+            self.dispatch_reply(401,{"status":"unauthorized"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length","0"))
+            if not 1 <= length <= 512:
+                raise ValueError("invalid length")
+            obj = json.loads(self.rfile.read(length))
+            if not isinstance(obj,dict) or set(obj) != {"run_id"}:
+                raise ValueError("invalid dispatch payload")
+            run_id = obj["run_id"]
+            if not isinstance(run_id,str) or not re.fullmatch(re.escape(weekly_id())+r"(?:-r[0-9]+)?",run_id):
+                raise ValueError("invalid weekly run")
+        except (ValueError,TypeError,UnicodeError):
+            self.dispatch_reply(400,{"status":"invalid_request"})
+            return
+        if not DISPATCH_LOCK.acquire(blocking=False):
+            self.dispatch_reply(409,{"status":"batch_active"})
+            return
+        try:
+            dispatched_at = time.monotonic()
+            ledger = dc.Ledger.from_env(run_id,uuid.uuid4().hex)
+            claim = ledger.claim()
+            if claim is None:
+                DISPATCH_LOCK.release()
+                self.dispatch_reply(200,{"status":"no_pending_batch"})
+                return
+            threading.Thread(target=durable_batch,args=(ledger,claim,dispatched_at),daemon=True).start()
+        except Exception:
+            DISPATCH_LOCK.release()
+            self.dispatch_reply(503,{"status":"claim_unavailable"})
+            return
+        self.dispatch_reply(202,{"status":"claimed","run_id":run_id,"batch":claim["batch"]})
+
     def do_GET(self):
         global LAST_HEALTH
         if self.path.split("?")[0] == "/health":
@@ -1017,8 +1187,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global STATE_TEMPLATE, DURABLE_READY
     selftest()
-    if MODE not in ("probe", "smoke", "full"):
+    dc.selftest()
+    STATE_TEMPLATE = copy.deepcopy(STATE)
+    if DURABLE_ENABLED:
+        # Fail closed; never fall back to the legacy runner if database mode was requested.
+        if AUTO and KEY:
+            try:
+                dc.Ledger.from_env(weekly_id(),uuid.uuid4().hex)
+                DURABLE_READY = True
+            except dc.LedgerError:
+                pass
+        STATE["status"] = "awaiting_dispatch" if DURABLE_READY else "durable_not_configured"
+    elif MODE not in ("probe", "smoke", "full"):
         STATE["status"] = "invalid_mode"
     elif not AUTO:
         STATE["status"] = "standby_autorun_disabled"
