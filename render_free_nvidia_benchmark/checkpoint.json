@@ -1,50 +1,24 @@
 {
   "schema": 2,
-  "week_id": "v2-2026-11-23",
-  "run_id": "v2-2026-11-23-r2",
-  "parts": [
-    "checkpoint_events/v2-2026-11-23-r2/fec103b1-4e41-4e5d-bf6b-57d3cf2a8517_23ab1823-e344-4ef3-b3cc-ccda26c877e4.json",
-    "checkpoint_events/v2-2026-11-23-r2/e4e88ab8-a789-4c62-b586-1ad8ddc49b0e_ed687d99-6450-4228-8119-a8a376fcf3e5.json",
-    "checkpoint_events/v2-2026-11-23-r2/82b8fbd8-31e6-4581-a9ad-ede2ce87d089_6ab38493-b118-4709-9187-dfc78bcd0299.json",
-    "checkpoint_events/v2-2026-11-23-r2/56005a8f-b1ab-472a-89ca-6ea92f4ffdba_fbec6b74-8aee-41bc-9ee5-e33cf037e6ed.json",
-    "checkpoint_events/v2-2026-11-23-r2/93579c67-3e91-464a-ad32-e766f815bc45_27f9536e-7d7b-4a61-88f4-26ba206a9fe7.json",
-    "checkpoint_events/v2-2026-11-23-r2/0edb2091-32b9-44f8-b804-1d44f8b4c998_41fff5c7-e80a-4686-8853-cf6da396b3ab.json",
-    "checkpoint_events/v2-2026-11-23-r2/8fa7e9ac-143b-4a9a-bf8f-e37e0a02aaac_cd746303-74a9-4c39-a292-53eea043b1da.json",
-    "checkpoint_events/v2-2026-11-23-r2/6b02e346-98f9-4dde-8b14-6a404b120f0a_02f5529c-a8a2-4b33-bd76-49d94ea27cb2.json",
-    "checkpoint_events/v2-2026-11-23-r2/8746e510-b38d-4080-a667-5c41acc7327e_f910f246-c289-4359-9071-bbe9540f5623.json",
-    "checkpoint_events/v2-2026-11-23-r2/aeb22bce-a442-458b-8790-accf64ed6d3f_3c7ff6da-d8c2-4284-ba31-646c580b3026.json",
-    "checkpoint_events/v2-2026-11-23-r2/3c9ce53a-bcad-4b4b-b8ee-a1265d242ec5_aa525ff1-a38f-4f4a-9de7-7023390e2a6e.json",
-    "checkpoint_events/v2-2026-11-23-r2/67fa3c26-914e-4945-ae84-4a6fb4bfd704_3f98a034-934c-4795-898d-90d23ad87ea8.json",
-    "checkpoint_events/v2-2026-11-23-r2/e7c160cf-2c8f-4c90-831b-267d9ffa683f_4410b187-ca18-4ec3-80f1-c24dfa08aeb9.json"
+  "week_id": "v2-2026-11-30",
+  "run_id": "v2-2026-11-30-r1",
+  "profile": "qualification-v1",
+  "qualification_models": [
+    "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nvidia/nemotron-3-ultra-550b-a55b"
   ],
-  "calls": 1083,
-  "cursor_utc": "2026-11-26T19:47:01.893688021Z",
-  "process_call_highwater": {
-    "6973653ff6b440d882d24740fb2542fe": 149,
-    "f74a2660f5d94cbbb852396c945edd6c": 140,
-    "a0cb479b8e044c09916413c548de3ca5": 212,
-    "aa8a75a766284252b4762201d40e464a": 150,
-    "492b749fb168479eb2a7503ae8b57572": 207,
-    "e8556bcfecf84fe49f350dcd347997c9": 225
+  "qualification_planned": {
+    "behavior": 12,
+    "anti_loop": 8,
+    "recovery": 4
   },
-  "authorized_batch": 7,
-  "authorized_process_id": "e8556bcfecf84fe49f350dcd347997c9",
-  "calls_ceiling": 1758,
-  "created_for": "explicit fresh restart",
-  "controller_index": {
-    "path": "checkpoint_events/v2-2026-11-23-r2/index_1083.json",
-    "sha": "6b3a4198634ee69f96e1e8a7c1ea49ddb678029b",
-    "keys": 853
-  },
-  "terminal_status": "week_ended",
-  "terminal_notified": false,
-  "closure": {
-    "reason": "weekly_boundary_incomplete",
-    "attempted_trials": 807,
-    "planned_trials": 2860,
-    "eligible_models": 11,
-    "completed_models": 0,
-    "source": "verified_logs_and_archive",
-    "last_batch": 7
-  }
+  "parts": [],
+  "calls": 0,
+  "cursor_utc": null,
+  "process_call_highwater": {},
+  "authorized_batch": 0,
+  "authorized_process_id": null,
+  "calls_ceiling": 0,
+  "created_for": "explicit bounded qualification; not full weekly ranking",
+  "previous_closed_manifest": "checkpoint_events/v2-2026-11-23-r2/closed_manifest.json"
 }
