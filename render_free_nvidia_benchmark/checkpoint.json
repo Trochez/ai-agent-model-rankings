@@ -12,13 +12,36 @@
     "anti_loop": 8,
     "recovery": 4
   },
-  "parts": [],
-  "calls": 0,
-  "cursor_utc": null,
-  "process_call_highwater": {},
+  "parts": [
+    "checkpoint_events/v2-2026-11-30-r1/c36565ed-94aa-4f42-8eb0-71ad12806ceb_d180e88d-0348-4033-b2dc-d840833a811f.json"
+  ],
+  "calls": 61,
+  "cursor_utc": "2026-12-02T01:05:20.908958927Z",
+  "process_call_highwater": {
+    "0573cb070a194878a714ab9b9a6f80e3": 61
+  },
   "authorized_batch": 1,
   "authorized_process_id": "0573cb070a194878a714ab9b9a6f80e3",
   "calls_ceiling": 200,
   "created_for": "explicit bounded qualification; not full weekly ranking",
-  "previous_closed_manifest": "checkpoint_events/v2-2026-11-23-r2/closed_manifest.json"
+  "previous_closed_manifest": "checkpoint_events/v2-2026-11-23-r2/closed_manifest.json",
+  "controller_index": {
+    "path": "checkpoint_events/v2-2026-11-30-r1/index_61.json",
+    "sha": "645c7e5be4032c2d75b83253d4bbca533a4842da",
+    "keys": 55
+  },
+  "terminal_status": "completed",
+  "terminal_notified": true,
+  "qualification_report": {
+    "path": "checkpoint_events/v2-2026-11-30-r1/qualification_report.json",
+    "sha": "ac72b3c1d2febfe4894fc71b8ab15affc374d341"
+  },
+  "closure": {
+    "attempted_trials": 48,
+    "planned_trials": 48,
+    "eligible_models": 2,
+    "completed_models": 2,
+    "qualification_pass": true,
+    "source": "verified_logs_and_archive"
+  }
 }
