@@ -7,6 +7,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.request
 
 
@@ -15,7 +16,8 @@ class LedgerError(RuntimeError):
 
 
 class Ledger:
-    def __init__(self, url, key, token, run_id, lease_id, transport=None):
+    def __init__(self, url, key, token, run_id, lease_id, transport=None,
+                 worker_email=None, worker_password=None):
         if not re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", url.rstrip("/")):
             raise LedgerError("invalid Supabase endpoint")
         if not key or len(token) < 32:
@@ -31,13 +33,57 @@ class Ledger:
         self.lease_id = lease_id
         self.failed = threading.Event()
         self._transport = transport
+        self._worker_email = worker_email
+        self._worker_password = worker_password
+        self._access_token = None
+        self._expires = 0
+        self._auth_lock = threading.Lock()
+        if transport is None and (not worker_email or not worker_password):
+            raise LedgerError("missing dedicated worker credentials")
 
     @classmethod
     def from_env(cls, run_id, lease_id):
         return cls(os.getenv("BENCHMARK_SUPABASE_URL", ""),
                    os.getenv("BENCHMARK_SUPABASE_ANON_KEY", ""),
                    os.getenv("BENCHMARK_DISPATCH_TOKEN", ""),
-                   run_id, lease_id)
+                   run_id, lease_id,
+                   worker_email=os.getenv("BENCHMARK_WORKER_EMAIL", ""),
+                   worker_password=os.getenv("BENCHMARK_WORKER_PASSWORD", ""))
+
+    def _post(self, path, body, access_token=None):
+        headers = {"apikey": self.key, "Content-Type": "application/json",
+                   "Accept": "application/json"}
+        if access_token:
+            headers["Authorization"] = "Bearer " + access_token
+        req = urllib.request.Request(self.url + path,
+            data=json.dumps(body, separators=(",", ":")).encode("utf-8"),
+            headers=headers, method="POST")
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
+            raw = response.read(4_000_001)
+        if len(raw) > 4_000_000:
+            raise ValueError("response too large")
+        return json.loads(raw)
+
+    def _worker_session(self):
+        # Cache a short-lived authenticated worker JWT in memory only.
+        # Concurrent requests share one login; no administrative key is needed.
+        with self._auth_lock:
+            if self._access_token and time.monotonic() < self._expires - 60:
+                return self._access_token
+            data = self._post("/auth/v1/token?grant_type=password",
+                {"email":self._worker_email,"password":self._worker_password})
+            token = data.get("access_token")
+            ttl = data.get("expires_in")
+            if (not isinstance(token,str) or token.count(".") != 2
+                or type(ttl) is not int or ttl <= 60
+                or data.get("user",{}).get("email","").lower() != self._worker_email.lower()):
+                raise ValueError("invalid worker session")
+            self._access_token = token
+            self._expires = time.monotonic() + ttl
+            return token
 
     def _rpc(self, method, **params):
         if self.failed.is_set():
@@ -47,22 +93,7 @@ class Ledger:
         try:
             if self._transport is not None:
                 return self._transport(method, body)
-            headers = {"apikey": self.key, "Content-Type": "application/json",
-                       "Accept": "application/json"}
-            if self.key.count(".") == 2:
-                headers["Authorization"] = "Bearer " + self.key
-            req = urllib.request.Request(self.url + "/rest/v1/rpc/" + method,
-                data=json.dumps(body, separators=(",", ":")).encode("utf-8"),
-                headers=headers, method="POST")
-            # Never follow cross-origin redirects carrying credentials.
-            class NoRedirect(urllib.request.HTTPRedirectHandler):
-                def redirect_request(self, req, fp, code, msg, headers, newurl):
-                    return None
-            with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
-                raw = response.read(4_000_001)
-            if len(raw) > 4_000_000:
-                raise ValueError("ledger response too large")
-            return json.loads(raw)
+            return self._post("/rest/v1/rpc/" + method, body, self._worker_session())
         except Exception as exc:
             self.failed.set()
             # Do not expose URL, tokens, SQL error bodies, or request data.
@@ -159,4 +190,26 @@ def selftest():
         pass
     else:
         raise AssertionError("failed ledger reused")
+    # Unconfigured production mode must fail closed, and a valid session is cached.
+    try:
+        Ledger("https://testproject.supabase.co", "fake", token, run, lease)
+    except LedgerError:
+        pass
+    else:
+        raise AssertionError("worker identity not required")
+    x = Ledger("https://testproject.supabase.co", "fake", token, run, lease,
+               worker_email="fixture@example.com", worker_password="fixture-only")
+    http_calls = []
+    def fake_post(path, body, access_token=None):
+        http_calls.append(path)
+        if path.startswith("/auth/"):
+            assert access_token is None and body["email"] == "fixture@example.com"
+            return {"access_token":"fixture.jwt.signature","expires_in":3600,
+                    "user":{"email":"fixture@example.com"}}
+        assert access_token == "fixture.jwt.signature"
+        return 1
+    x._post = fake_post
+    assert x.reserve() == 1 and x.reserve() == 1
+    assert http_calls == ["/auth/v1/token?grant_type=password",
+                          "/rest/v1/rpc/nb_reserve","/rest/v1/rpc/nb_reserve"]
     print("DURABLE_CLIENT_SELFTEST_OK", flush=True)
