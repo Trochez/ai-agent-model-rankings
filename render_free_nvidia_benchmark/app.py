@@ -513,7 +513,7 @@ def restore(quiet=False, remote=False, reader=None, source_override=None):
         elif e["kind"] == "probe":
             k = (d["model"],d["trial"])
             if k not in seen_probes:
-                probes.append(d)
+                probes.append(dict(d, observed_utc=e.get("utc", d.get("observed_utc"))))
                 seen_probes.add(k)
         elif e["kind"] == "trial":
             k = trial_key(d)
@@ -539,7 +539,7 @@ def restore(quiet=False, remote=False, reader=None, source_override=None):
 
 def compute_ranking():
     rows = []
-    models = list(STATE.get("eligible_models", []))
+    models = list(STATE.get("models_selected", [])) if STATE.get("availability_v2") and MODE == "full" else list(STATE.get("eligible_models", []))
     snapshot = list(RAW)
     lat = {}
     for m in models:
@@ -578,6 +578,7 @@ def compute_ranking():
                     "anti_pass": coverage.get("anti_loop", {}).get("passed", 0),
                     "p_d_provenance": "historical_estimate_20261119", "probe_successes": len(probes),
                     "speed_cohort_n": len(lat),
+                    "availability": STATE.get("model_availability", {}).get(m, "available" if probes else "not_measured"),
                     "provisional": MODE != "full" or any(x["evaluable"] < x["planned"] for x in coverage.values())})
         rows.append(row)
     rows.sort(key=lambda r: (r["poder"] is None, -(r["poder"] or 0), r["nombre modelo"]))
@@ -595,6 +596,52 @@ QUALIFICATION_PLANNED = {"behavior": 12, "anti_loop": 8, "recovery": 4}
 QUALIFICATION_CALL_CAP = 200
 RECOVERY_PROFILE = "qualification-resume-v1"
 RECOVERY_BATCH_TRIALS = 24
+# Qualification candidates are only a pool for infrastructure testing.
+QUALIFICATION_POOL = (
+    "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "nvidia/poolside/laguna-xs-2.1",
+    "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/minimaxai/minimax-m3.1-flash",
+)
+# Seconds from first observed probe. After 24h, daily attempts until week end.
+PROBE_WAVE_OFFSETS = (0,1200,3600,7200,14400,28800,43200,86400,
+                      172800,259200,345600,432000,518400)
+
+
+def probe_wave(rows, at):
+    """Return (missing probe ids for due wave, next UTC time, exhausted).
+    At most one wave per dispatch, never catch up multiple waves at once.
+    """
+    ids = {int(r["trial"]) for r in rows}
+    if not ids:
+        return [1,2,3], None, False
+    wave = (max(ids)-1)//3
+    missing = [i for i in range(wave*3+1,wave*3+4) if i not in ids]
+    if missing:
+        return missing,None,False
+    if any(r["ok"] for r in rows):
+        return [],None,False
+    if wave+1 >= len(PROBE_WAVE_OFFSETS):
+        return [],None,True
+    first = min(dt.datetime.fromisoformat(r["observed_utc"]) for r in rows)
+    last = max(dt.datetime.fromisoformat(r["observed_utc"]) for r in rows)
+    due = max(first+dt.timedelta(seconds=PROBE_WAVE_OFFSETS[wave+1]),
+              last+dt.timedelta(minutes=20))
+    if at >= due:
+        return list(range((wave+1)*3+1,(wave+1)*3+4)),None,False
+    return [],due,False
+
+
+def dynamic_qualification():
+    return bool(STATE.get("availability_v2") and
+                STATE.get("qualification_profile") == RECOVERY_PROFILE)
+
+
+def qualification_cohort(possible, probes):
+    return [m for m in possible if sum(bool(r["ok"]) for r in probes
+            if r["model"] == m and 1 <= r["trial"] <= 3) == 3][:2]
 
 
 def configure_run_profile(obj):
@@ -625,11 +672,13 @@ def configure_run_profile(obj):
 def qualification_pass():
     if MODE != "qualification":
         return False
-    if set(STATE.get("eligible_models", [])) != set(QUALIFICATION_MODELS):
+    cohort = tuple(STATE.get("eligible_models", [])) if dynamic_qualification() else QUALIFICATION_MODELS
+    if len(cohort) != 2 or set(STATE.get("eligible_models", [])) != set(cohort):
         return False
-    if len(STATE.get("probes", [])) != 6 or not all(p["ok"] for p in STATE["probes"]):
+    probes = [p for p in STATE.get("probes", []) if p["model"] in cohort]
+    if len(probes) != 6 or not all(p["ok"] for p in probes):
         return False
-    expected = {(m, phase, n, r) for m in QUALIFICATION_MODELS for n,p,e,r,phase in planned_cases()}
+    expected = {(m, phase, n, r) for m in cohort for n,p,e,r,phase in planned_cases()}
     actual = {trial_key(r) for r in RAW}
     return (len(expected) == 48 and len(RAW) == 48 and expected == actual
             and all(r["status"] not in NON_EVALUABLE for r in RAW)
@@ -670,11 +719,19 @@ def discover():
     possible = priority + [i for i in possible if i not in priority]
     only = [m.strip() for m in os.getenv("BENCHMARK_MODEL_IDS", "").split(",") if m.strip()]
     if only:
-        possible = [m for m in only if m in set(possible)]
+        # In the durable standard profile retain explicitly configured candidates
+        # even if absent from a single catalog snapshot. Probe the actual route.
+        possible = list(dict.fromkeys(only)) if STATE.get("availability_v2") and MODE == "full" else [m for m in only if m in set(possible)]
     if MODE == "qualification":
-        possible = [m for m in QUALIFICATION_MODELS if m in possible]
-        if len(possible) != len(QUALIFICATION_MODELS):
-            raise RuntimeError("qualification model unavailable")
+        if dynamic_qualification():
+            # This pool is independent of the official benchmark allowlist.
+            possible = [m for m in QUALIFICATION_POOL if clean_id(m) in ids]
+            if len(possible) < 2:
+                raise RuntimeError("qualification pool too small")
+        else:
+            possible = [m for m in QUALIFICATION_MODELS if m in possible]
+            if len(possible) != len(QUALIFICATION_MODELS):
+                raise RuntimeError("qualification model unavailable")
     elif MAX_MODELS:
         possible = possible[:MAX_MODELS]
     if not possible:
@@ -685,8 +742,8 @@ def discover():
     print("INVENTORY_SELECTED " + json.dumps(event), flush=True)
 
 
-def probe_model(m):
-    for trial in range(1,4):
+def probe_model(m, ids=None):
+    for trial in (range(1,4) if ids is None else ids):
         if any(r["model"] == m and r["trial"] == trial for r in STATE["probes"]):
             continue
         r = chat(m, [{"role":"user","content":"Reply exactly READY."}], limit=PROBE_TOKENS)
@@ -695,8 +752,8 @@ def probe_model(m):
         row = {"model":m,"request_model":clean_id(m),"trial":trial,"ok":r["ok"],
                "elapsed_s":round(r["elapsed"],5),"error":r.get("error")}
         with JOURNAL_LOCK:
-            STATE["probes"].append(row)
             journal("probe", row)
+            STATE["probes"].append(dict(row, observed_utc=now()))
             print("PROBE_RESULT " + json.dumps(row), flush=True)
 
 
@@ -706,18 +763,59 @@ def run_segment():
     STATE["selected"] = len(possible)
     STATE.setdefault("probes", [])
     STATE["status"] = "availability"
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = [pool.submit(probe_model,m) for m in possible]
-        for f in as_completed(futures):
-            f.result()
-    eligible = [m for m in possible if any(r["model"] == m and r["ok"] for r in STATE["probes"])]
+    if dynamic_qualification():
+        # Freeze the two-model cohort by deterministic order and persisted probes.
+        # Once selected, never substitute a participant between test batches.
+        for m in possible:
+            if len(qualification_cohort(possible, STATE["probes"])) == 2:
+                break
+            probe_model(m)
+        eligible = qualification_cohort(possible, STATE["probes"])
+        if len(eligible) != 2:
+            raise RuntimeError("qualification requires two available models")
+        if RAW and not {r["model"] for r in RAW}.issubset(set(eligible)):
+            raise ValueError("qualification cohort changed")
+    elif STATE.get("availability_v2") and MODE == "full":
+        due = {}
+        for m in possible:
+            ids, _, _ = probe_wave([r for r in STATE["probes"] if r["model"] == m],
+                                   dt.datetime.now(dt.timezone.utc))
+            if ids:
+                due[m] = ids
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [pool.submit(probe_model,m,ids) for m,ids in due.items()]
+            for f in as_completed(futures):
+                f.result()
+        eligible = [m for m in possible if any(r["model"] == m and r["ok"] for r in STATE["probes"])]
+        pending_due = []
+        model_status = {}
+        for m in possible:
+            if m in eligible:
+                model_status[m] = "available"
+                continue
+            ids, next_at, exhausted = probe_wave(
+                [r for r in STATE["probes"] if r["model"] == m],dt.datetime.now(dt.timezone.utc))
+            model_status[m] = "not_evaluable_this_period" if exhausted else "pending_reprobe"
+            if not exhausted:
+                pending_due.append(next_at or dt.datetime.now(dt.timezone.utc))
+        STATE["model_availability"] = model_status
+        STATE["pending_reprobe"] = [m for m in possible if model_status[m] == "pending_reprobe"]
+        STATE["next_reprobe_utc"] = min(pending_due).isoformat() if pending_due else None
+    else:
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [pool.submit(probe_model,m) for m in possible]
+            for f in as_completed(futures):
+                f.result()
+        eligible = [m for m in possible if any(r["model"] == m and r["ok"] for r in STATE["probes"])]
     STATE["eligible_models"] = eligible
     STATE["eligible"] = len(eligible)
-    STATE["excluded"] = [m for m in possible if m not in eligible]
+    STATE["excluded"] = [] if STATE.get("availability_v2") and MODE == "full" else [m for m in possible if m not in eligible]
     print("AVAILABILITY_DONE " + json.dumps({"run_id":RUN_ID,"eligible":eligible,
           "excluded":STATE["excluded"],"probes":len(STATE["probes"])}), flush=True)
     compute_ranking()
     if MODE == "probe" or not eligible:
+        if STATE.get("pending_reprobe"):
+            raise BudgetReached("deferred_availability")
         return
     STATE["status"] = "mixed_trials"
     done = {trial_key(r) for r in RAW}
@@ -767,6 +865,8 @@ def run_segment():
         if STATE["calls"] >= MAX_TOTAL_CALLS:
             raise BudgetReached("max_total_calls")
         raise BudgetReached("max_segment_runtime" if time.monotonic()-START>=BATCH_SECONDS else "max_segment_calls")
+    if STATE.get("pending_reprobe"):
+        raise BudgetReached("deferred_availability")
 
 
 def announce_summary():
@@ -1002,6 +1102,17 @@ def selftest():
         MODE, CASE_REPEATS, PLANNED, prior_state = prior_profile
         STATE.clear()
         STATE.update(prior_state)
+    # Availability policy uses durable timestamps; one failed wave cannot exclude.
+    base = dt.datetime(2026,11,30,5,tzinfo=dt.timezone.utc)
+    first = [{"trial":i,"ok":False,"observed_utc":base.isoformat()} for i in (1,2,3)]
+    assert probe_wave([],base)[0] == [1,2,3]
+    assert probe_wave(first,base)[1] == base+dt.timedelta(minutes=20)
+    assert probe_wave(first,base+dt.timedelta(minutes=20))[0] == [4,5,6]
+    assert probe_wave(first+[{"trial":4,"ok":True,"observed_utc":(base+dt.timedelta(minutes=20)).isoformat()}],base+dt.timedelta(minutes=20))[0] == [5,6]
+    recovered = first+[{"trial":i,"ok":i==4,"observed_utc":(base+dt.timedelta(minutes=20)).isoformat()} for i in (4,5,6)]
+    assert probe_wave(recovered,base+dt.timedelta(hours=1)) == ([],None,False)
+    assert qualification_cohort(["down","a","b"],[{"model":m,"trial":i,"ok":m!="down"} for m in ("down","a","b") for i in (1,2,3)]) == ["a","b"]
+    print("AVAILABILITY_POLICY_SELFTEST_OK", flush=True)
     print("BENCHMARK_SELFTEST_OK", flush=True)
 
 
@@ -1027,7 +1138,7 @@ def durable_batch(ledger, claim, dispatched_at):
         STATE.update({"run_id": RUN_ID, "calls": CALL_BASE, "call_base": CALL_BASE,
                       "batch": BATCH, "segments": BATCH, "started_utc": now(),
                       "status": "restoring_checkpoint", "mode": MODE, "repeats": 5,
-                      "checkpoint_source": "supabase_ledger"})
+                      "checkpoint_source": "supabase_ledger", "availability_v2": True})
         if weekly_id() != RUN_ID[:13]:
             raise BudgetReached("week_boundary")
         if claim.get("profile") not in ("standard", "qualification-v1", RECOVERY_PROFILE):
@@ -1086,6 +1197,8 @@ def durable_batch(ledger, claim, dispatched_at):
             STATE["ended_utc"] = now()
             STATE["process_calls"] = max(0,STATE["calls"]-CALL_BASE)
             STATE["batch_reason"] = reason
+            if reason == "deferred_availability" and status == "queued":
+                STATE["next_dispatch_utc"] = STATE.get("next_reprobe_utc")
             if ledger.failed.is_set():
                 raise dc.LedgerError("cannot confirm durable state")
             summary = {k:v for k,v in STATE.items() if k not in ("models_selected","probes")}
