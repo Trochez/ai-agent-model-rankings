@@ -113,7 +113,7 @@ class Ledger:
             and type(out.get("calls")) is int
             and type(out.get("calls_ceiling")) is int
             and 0 <= out["calls"] <= out["calls_ceiling"] <= 7000
-            and type(out.get("batch")) is int and 1 <= out["batch"] <= 168
+            and type(out.get("batch")) is int and 1 <= out["batch"] <= 504
             and type(out.get("event_count")) is int and 0 <= out["event_count"] <= 50000)
         return out
 
