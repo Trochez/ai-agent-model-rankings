@@ -175,15 +175,15 @@ def api(path, body=None, timeout=SOCKET_TIMEOUT):
             time.sleep(DELAY)
 
 
-def chat(model, msgs, tools=None, limit=1024):
+def chat(model, msgs, tools=None, limit=1024, attempts=3):
     req = {"model": clean_id(model), "messages": msgs, "stream": False,
            "max_tokens": limit}
     if tools:
         req["tools"] = tools
         req["tool_choice"] = "auto"
-    for retry in range(3):
+    for retry in range(attempts):
         out = api("/chat/completions", req)
-        if out["ok"] or retry == 2 or not (
+        if out["ok"] or retry == attempts - 1 or not (
             out.get("http") in (408, 429, 500, 502, 503, 504)
             or out.get("error") in ("TimeoutError", "URLError", "RemoteDisconnected")
         ):
@@ -634,6 +634,53 @@ def probe_wave(rows, at):
     return [],due,False
 
 
+# Standard benchmark only. A single request per cron slot detects recovery.
+# Historical probe IDs remain valid; no replay or loss of prior evidence.
+FAST_PROBE_MAX_ID = 520
+PROBE_RESERVE_PER_TRIAL = 1.75
+
+
+def fast_probe_schedule(rows, at):
+    ids = {int(r["trial"]) for r in rows}
+    missing_initial = [i for i in (1,2,3) if i not in ids]
+    if missing_initial:
+        return missing_initial,None,False
+    successes = [int(r["trial"]) for r in rows if r["ok"]]
+    if successes:
+        first = min(successes)
+        # Initial wave already contains three samples. A later recovery earns
+        # two extra samples, persisted even if they do not both succeed.
+        confirm = [i for i in (first+1,first+2) if first>3 and i not in ids
+                   and i<=FAST_PROBE_MAX_ID]
+        return confirm,None,False
+    last = max(dt.datetime.fromisoformat(r["observed_utc"]) for r in rows)
+    if max(ids)>=FAST_PROBE_MAX_ID-2:
+        return [],None,True
+    due = last.replace(minute=(last.minute//20)*20,second=0,microsecond=0)+dt.timedelta(minutes=20)
+    if at>=due:
+        return [max(ids)+1],None,False
+    return [],due,False
+
+
+def catalog_diagnostic(models):
+    # Account-specific catalog is authoritative only for the current snapshot;
+    # no alias substitutions or geography changes. Record only IDs, not API data.
+    r = api("/models",timeout=40)
+    if not r["ok"]:
+        if r.get("http") in (401,403):
+            raise PermissionError("NVIDIA authentication rejected")
+        result = {"status":"catalog_unavailable","error":r.get("error")}
+    else:
+        ids = {x.get("id") for x in r["data"].get("data",[]) if isinstance(x,dict) and isinstance(x.get("id"),str)}
+        result = {"status":"catalog_checked","models":{m:{
+            "request_model":clean_id(m),
+            "listed":clean_id(m) in ids,
+            "same_leaf_candidates":sorted(i for i in ids if i.rsplit("/",1)[-1].lower()==clean_id(m).rsplit("/",1)[-1].lower())[:10]
+        } for m in models}}
+    STATE["catalog_diagnostic"] = result
+    print("AVAILABILITY_CATALOG_DIAGNOSTIC "+json.dumps({"run_id":RUN_ID,"batch":BATCH,**result}),flush=True)
+
+
 def dynamic_qualification():
     return bool(STATE.get("availability_v2") and
                 STATE.get("qualification_profile") == RECOVERY_PROFILE)
@@ -742,11 +789,12 @@ def discover():
     print("INVENTORY_SELECTED " + json.dumps(event), flush=True)
 
 
-def probe_model(m, ids=None):
+def probe_model(m, ids=None, single_request=False):
     for trial in (range(1,4) if ids is None else ids):
         if any(r["model"] == m and r["trial"] == trial for r in STATE["probes"]):
             continue
-        r = chat(m, [{"role":"user","content":"Reply exactly READY."}], limit=PROBE_TOKENS)
+        r = chat(m, [{"role":"user","content":"Reply exactly READY."}], limit=PROBE_TOKENS,
+                 attempts=1 if single_request else 3)
         if r.get("http") in (401,403):
             raise PermissionError("NVIDIA authentication rejected")
         row = {"model":m,"request_model":clean_id(m),"trial":trial,"ok":r["ok"],
@@ -776,31 +824,79 @@ def run_segment():
         if RAW and not {r["model"] for r in RAW}.issubset(set(eligible)):
             raise ValueError("qualification cohort changed")
     elif STATE.get("availability_v2") and MODE == "full":
+        # All pending candidates retain their inventory identity. Prioritize
+        # initial/confirmation probes and reserve >=1.75 calls per unrun trial.
+        by_model = {m:[r for r in STATE["probes"] if r["model"]==m] for m in possible}
+        remaining_trials = max(0,len(possible)*sum(PLANNED.values())-len(RAW))
+        reserve = math.ceil(PROBE_RESERVE_PER_TRIAL*remaining_trials)
+        total_cap = min(MAX_TOTAL_CALLS,STATE.get("ledger_max_calls",MAX_TOTAL_CALLS))
+        pending_models = [m for m in possible if not any(r["ok"] for r in by_model[m])]
+        budget = max(0,total_cap-STATE["calls"]-reserve-2*len(pending_models))
+        # Avoid a catalog request on every slot. Recheck on the first new
+        # migration wave, initial failed wave, and at most daily thereafter.
         due = {}
+        initial = {}
+        confirmed = {}
+        at = dt.datetime.now(dt.timezone.utc)
         for m in possible:
-            ids, _, _ = probe_wave([r for r in STATE["probes"] if r["model"] == m],
-                                   dt.datetime.now(dt.timezone.utc))
-            if ids:
+            rows = by_model[m]
+            ids,_,_ = fast_probe_schedule(rows,at)
+            if not ids:
+                continue
+            if min(ids)<=3:
+                initial[m] = ids
+            elif any(r["ok"] for r in rows):
+                confirmed[m] = ids
+            else:
                 due[m] = ids
+        if budget>len(due) and due and any(max(r["trial"] for r in by_model[m]) in (3,21)
+                or max(r["trial"] for r in by_model[m])%72==0 for m in due):
+            catalog_diagnostic(list(due))
+            budget -= 1
+        # A detection is exactly one API reservation (no immediate retries).
+        # Keep two reservations for confirmations for every pending model.
+        chosen = dict(list(due.items())[:budget])
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-            futures = [pool.submit(probe_model,m,ids) for m,ids in due.items()]
+            futures = [pool.submit(probe_model,m,ids,True)
+                       for m,ids in {**initial,**confirmed,**chosen}.items()]
             for f in as_completed(futures):
                 f.result()
-        eligible = [m for m in possible if any(r["model"] == m and r["ok"] for r in STATE["probes"])]
+        confirmations = {}
+        for m in chosen:
+            rows = [r for r in STATE["probes"] if r["model"]==m]
+            ids,_,_ = fast_probe_schedule(rows,dt.datetime.now(dt.timezone.utc))
+            if any(r["ok"] for r in rows) and ids:
+                confirmations[m] = ids
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [pool.submit(probe_model,m,ids,True) for m,ids in confirmations.items()]
+            for f in as_completed(futures):
+                f.result()
+        eligible = [m for m in possible if any(r["model"]==m and r["ok"] for r in STATE["probes"])]
         pending_due = []
         model_status = {}
+        at = dt.datetime.now(dt.timezone.utc)
+        deadline = dt.datetime.fromisoformat(RUN_ID[3:13]).replace(tzinfo=dt.timezone.utc)+dt.timedelta(days=7,hours=4)
+        budget_left = total_cap-STATE["calls"]-reserve-2*(len(possible)-len(eligible))
         for m in possible:
             if m in eligible:
                 model_status[m] = "available"
                 continue
-            ids, next_at, exhausted = probe_wave(
-                [r for r in STATE["probes"] if r["model"] == m],dt.datetime.now(dt.timezone.utc))
-            model_status[m] = "not_evaluable_this_period" if exhausted else "pending_reprobe"
-            if not exhausted:
-                pending_due.append(next_at or dt.datetime.now(dt.timezone.utc))
+            ids,next_at,exhausted = fast_probe_schedule(
+                [r for r in STATE["probes"] if r["model"]==m],at)
+            if exhausted or budget_left<=0:
+                # Preserve the candidate as unmeasured; no false permanent
+                # exclusion. If budget is reserved for trials, wait until close.
+                model_status[m] = "pending_budget_reprobe" if not exhausted else "not_evaluable_this_period"
+                pending_due.append(deadline)
+            else:
+                model_status[m] = "pending_reprobe"
+                pending_due.append(next_at or at)
         STATE["model_availability"] = model_status
-        STATE["pending_reprobe"] = [m for m in possible if model_status[m] == "pending_reprobe"]
+        STATE["pending_reprobe"] = [m for m in possible if m not in eligible]
         STATE["next_reprobe_utc"] = min(pending_due).isoformat() if pending_due else None
+        STATE["reprobe_policy"] = "20min_single_request_plus_two_confirmation"
+        STATE["reserved_trial_calls_estimate"] = reserve
+        STATE["remaining_probe_budget_estimate"] = max(0,budget_left)
     else:
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             futures = [pool.submit(probe_model,m) for m in possible]
@@ -1112,6 +1208,17 @@ def selftest():
     recovered = first+[{"trial":i,"ok":i==4,"observed_utc":(base+dt.timedelta(minutes=20)).isoformat()} for i in (4,5,6)]
     assert probe_wave(recovered,base+dt.timedelta(hours=1)) == ([],None,False)
     assert qualification_cohort(["down","a","b"],[{"model":m,"trial":i,"ok":m!="down"} for m in ("down","a","b") for i in (1,2,3)]) == ["a","b"]
+    assert fast_probe_schedule([],base)[0]==[1,2,3]
+    assert fast_probe_schedule(first,base)[1]==base+dt.timedelta(minutes=20)
+    assert fast_probe_schedule(first,base+dt.timedelta(minutes=20))[0]==[4]
+    old=[{"trial":i,"ok":False,"observed_utc":base.isoformat()} for i in range(1,22)]
+    assert fast_probe_schedule(old,base+dt.timedelta(minutes=20))[0]==[22]
+    recovered=old+[{"trial":22,"ok":True,"observed_utc":(base+dt.timedelta(minutes=20)).isoformat()}]
+    assert fast_probe_schedule(recovered,base+dt.timedelta(minutes=20))[0]==[23,24]
+    assert fast_probe_schedule(recovered+[{"trial":i,"ok":False,"observed_utc":base.isoformat()} for i in (23,24)],base)[0]==[]
+    assert fast_probe_schedule(first,base+dt.timedelta(days=3))[0]==[4]
+    assert math.ceil(PROBE_RESERVE_PER_TRIAL*1040)==1820
+    print("AVAILABILITY_FAST_REPROBE_SELFTEST_OK",flush=True)
     print("AVAILABILITY_POLICY_SELFTEST_OK", flush=True)
     print("BENCHMARK_SELFTEST_OK", flush=True)
 
@@ -1138,7 +1245,8 @@ def durable_batch(ledger, claim, dispatched_at):
         STATE.update({"run_id": RUN_ID, "calls": CALL_BASE, "call_base": CALL_BASE,
                       "batch": BATCH, "segments": BATCH, "started_utc": now(),
                       "status": "restoring_checkpoint", "mode": MODE, "repeats": 5,
-                      "checkpoint_source": "supabase_ledger", "availability_v2": True})
+                      "checkpoint_source": "supabase_ledger", "availability_v2": True,
+                      "ledger_max_calls":claim["max_calls"]})
         if weekly_id() != RUN_ID[:13]:
             raise BudgetReached("week_boundary")
         if claim.get("profile") not in ("standard", "qualification-v1", RECOVERY_PROFILE):
