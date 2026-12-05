@@ -1,0 +1,755 @@
+{
+  "schema": 2,
+  "checkpoint_source": "supabase_ledger",
+  "verified_at": "2026-12-05 01:53:59.484219+00",
+  "run_id": "v2-2026-11-30-r4",
+  "status": "completed_with_gaps",
+  "calls": 4479,
+  "batch": 175,
+  "max_calls": 7000,
+  "deadline": "2026-12-07 04:00:00+00",
+  "closed_utc": "2026-12-05T01:53:33.449561+00:00",
+  "reason": "availability_nonblocking_close",
+  "ranking": [
+    {
+      "poder": 100,
+      "passed": 44,
+      "demanda": 100,
+      "coverage": {
+        "behavior": {
+          "score": 100,
+          "passed": 44,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 44,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 100,
+          "passed": 31,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 31,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 100,
+          "passed": 110,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 110,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 110,
+      "evaluable": 44,
+      "velocidad": 34.53,
+      "anti_total": 160,
+      "provisional": true,
+      "availability": "available",
+      "nombre modelo": "nvidia/moonshotai/kimi-k3.1-pro",
+      "behavior_score": 100,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 86.91,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 100,
+      "tiempo de respuesta promedio": 22.573,
+      "mediana tiempo respuesta en pruebas": 8.102
+    },
+    {
+      "poder": 81,
+      "passed": 57,
+      "demanda": 77,
+      "coverage": {
+        "behavior": {
+          "score": 96.61016949152543,
+          "passed": 57,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 59,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 92.3076923076923,
+          "passed": 36,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 39,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 92.90322580645162,
+          "passed": 144,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 155,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 144,
+      "evaluable": 59,
+      "velocidad": 68.77,
+      "anti_total": 160,
+      "provisional": true,
+      "availability": "available",
+      "nombre modelo": "nvidia/stepfun-ai/step-5-preview",
+      "behavior_score": 96.61016949152543,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 83.62,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 93.67,
+      "tiempo de respuesta promedio": 2.974,
+      "mediana tiempo respuesta en pruebas": 2.897
+    },
+    {
+      "poder": 65,
+      "passed": 59,
+      "demanda": 58,
+      "coverage": {
+        "behavior": {
+          "score": 98.33333333333333,
+          "passed": 59,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 60,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 100,
+          "passed": 40,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 40,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 100,
+          "passed": 160,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 160,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 160,
+      "evaluable": 60,
+      "velocidad": 84.02,
+      "anti_total": 160,
+      "provisional": false,
+      "availability": "available",
+      "nombre modelo": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "behavior_score": 98.33333333333333,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 82.65,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 99.62,
+      "tiempo de respuesta promedio": 0.65,
+      "mediana tiempo respuesta en pruebas": 1.671
+    },
+    {
+      "poder": 75,
+      "passed": 58,
+      "demanda": 22,
+      "coverage": {
+        "behavior": {
+          "score": 96.66666666666667,
+          "passed": 58,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 60,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 100,
+          "passed": 40,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 40,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 95,
+          "passed": 152,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 160,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 152,
+      "evaluable": 60,
+      "velocidad": 69.84,
+      "anti_total": 160,
+      "provisional": false,
+      "availability": "available",
+      "nombre modelo": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "behavior_score": 96.66666666666667,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 82.43,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 96.15,
+      "tiempo de respuesta promedio": 1.647,
+      "mediana tiempo respuesta en pruebas": 2.794
+    },
+    {
+      "poder": 81,
+      "passed": 58,
+      "demanda": 73,
+      "coverage": {
+        "behavior": {
+          "score": 100,
+          "passed": 58,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 58,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 100,
+          "passed": 40,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 40,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 100,
+          "passed": 156,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 156,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 156,
+      "evaluable": 58,
+      "velocidad": 45.38,
+      "anti_total": 160,
+      "provisional": true,
+      "availability": "available",
+      "nombre modelo": "nvidia/minimaxai/minimax-m3.1-flash",
+      "behavior_score": 100,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 81.48,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 100,
+      "tiempo de respuesta promedio": 0.86,
+      "mediana tiempo respuesta en pruebas": 5.955
+    },
+    {
+      "poder": 91,
+      "passed": 56,
+      "demanda": 74,
+      "coverage": {
+        "behavior": {
+          "score": 93.33333333333333,
+          "passed": 56,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 60,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 84.61538461538461,
+          "passed": 33,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 39,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 92.85714285714286,
+          "passed": 143,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 154,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 143,
+      "evaluable": 60,
+      "velocidad": 27.9,
+      "anti_total": 160,
+      "provisional": true,
+      "availability": "available",
+      "nombre modelo": "nvidia/z-ai/glm-5.3-flash",
+      "behavior_score": 93.33333333333333,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 78.66,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 91.7,
+      "tiempo de respuesta promedio": 28.866,
+      "mediana tiempo respuesta en pruebas": 9.728
+    },
+    {
+      "poder": 63,
+      "passed": 59,
+      "demanda": 82,
+      "coverage": {
+        "behavior": {
+          "score": 98.33333333333333,
+          "passed": 59,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 60,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 100,
+          "passed": 40,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 40,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 100,
+          "passed": 160,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 160,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 160,
+      "evaluable": 60,
+      "velocidad": 65.26,
+      "anti_total": 160,
+      "provisional": false,
+      "availability": "available",
+      "nombre modelo": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "behavior_score": 98.33333333333333,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 78.1,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 99.62,
+      "tiempo de respuesta promedio": 2.277,
+      "mediana tiempo respuesta en pruebas": 3.251
+    },
+    {
+      "poder": 48,
+      "passed": 45,
+      "demanda": 30,
+      "coverage": {
+        "behavior": {
+          "score": 75,
+          "passed": 45,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 60,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 100,
+          "passed": 40,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 40,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 100,
+          "passed": 160,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 160,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 160,
+      "evaluable": 60,
+      "velocidad": 96.64,
+      "anti_total": 160,
+      "provisional": false,
+      "availability": "available",
+      "nombre modelo": "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+      "behavior_score": 75,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 76.22,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 94.23,
+      "tiempo de respuesta promedio": 0.343,
+      "mediana tiempo respuesta en pruebas": 0.953
+    },
+    {
+      "poder": 63,
+      "passed": 45,
+      "demanda": 39,
+      "coverage": {
+        "behavior": {
+          "score": 75,
+          "passed": 45,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 60,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 82.5,
+          "passed": 33,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 40,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 73.125,
+          "passed": 117,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 160,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 117,
+      "evaluable": 60,
+      "velocidad": 100,
+      "anti_total": 160,
+      "provisional": false,
+      "availability": "available",
+      "nombre modelo": "nvidia/poolside/laguna-xs-2.1",
+      "behavior_score": 75,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 75.2,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 75,
+      "tiempo de respuesta promedio": 0.228,
+      "mediana tiempo respuesta en pruebas": 0.797
+    },
+    {
+      "poder": 55,
+      "passed": 55,
+      "demanda": 38,
+      "coverage": {
+        "behavior": {
+          "score": 91.66666666666667,
+          "passed": 55,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 60,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 100,
+          "passed": 40,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 40,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 78.125,
+          "passed": 125,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 160,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 125,
+      "evaluable": 60,
+      "velocidad": 83.04,
+      "anti_total": 160,
+      "provisional": false,
+      "availability": "available",
+      "nombre modelo": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "behavior_score": 91.66666666666667,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 72.45,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 84.62,
+      "tiempo de respuesta promedio": 0.71,
+      "mediana tiempo respuesta en pruebas": 1.736
+    },
+    {
+      "poder": 78,
+      "passed": 55,
+      "demanda": 87,
+      "coverage": {
+        "behavior": {
+          "score": 96.49122807017544,
+          "passed": 55,
+          "planned": 60,
+          "attempted": 60,
+          "evaluable": 57,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": 75.75757575757575,
+          "passed": 25,
+          "planned": 40,
+          "attempted": 40,
+          "evaluable": 33,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": 100,
+          "passed": 157,
+          "planned": 160,
+          "attempted": 160,
+          "evaluable": 157,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 157,
+      "evaluable": 57,
+      "velocidad": 0,
+      "anti_total": 160,
+      "provisional": true,
+      "availability": "available",
+      "nombre modelo": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "behavior_score": 96.49122807017544,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 3,
+      "indicador global": 69.38,
+      "planned_behavior": 60,
+      "attempted_behavior": 60,
+      "indicador de pruebas": 95.46,
+      "tiempo de respuesta promedio": 6.706,
+      "mediana tiempo respuesta en pruebas": 20.416
+    },
+    {
+      "poder": 82,
+      "passed": 0,
+      "demanda": 25,
+      "coverage": {
+        "behavior": {
+          "score": null,
+          "passed": 0,
+          "planned": 60,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": null,
+          "passed": 0,
+          "planned": 40,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": null,
+          "passed": 0,
+          "planned": 160,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 0,
+      "evaluable": 0,
+      "velocidad": null,
+      "anti_total": 0,
+      "provisional": true,
+      "availability": "not_evaluable_this_period",
+      "nombre modelo": "nvidia/google/gemma-3-12b-it",
+      "behavior_score": null,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 0,
+      "indicador global": null,
+      "planned_behavior": 60,
+      "attempted_behavior": 0,
+      "indicador de pruebas": null,
+      "tiempo de respuesta promedio": null,
+      "mediana tiempo respuesta en pruebas": null
+    },
+    {
+      "poder": 76,
+      "passed": 0,
+      "demanda": 12,
+      "coverage": {
+        "behavior": {
+          "score": null,
+          "passed": 0,
+          "planned": 60,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": null,
+          "passed": 0,
+          "planned": 40,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": null,
+          "passed": 0,
+          "planned": 160,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 0,
+      "evaluable": 0,
+      "velocidad": null,
+      "anti_total": 0,
+      "provisional": true,
+      "availability": "not_evaluable_this_period",
+      "nombre modelo": "nvidia/google/gemma-3-4b-it",
+      "behavior_score": null,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 0,
+      "indicador global": null,
+      "planned_behavior": 60,
+      "attempted_behavior": 0,
+      "indicador de pruebas": null,
+      "tiempo de respuesta promedio": null,
+      "mediana tiempo respuesta en pruebas": null
+    },
+    {
+      "poder": 76,
+      "passed": 0,
+      "demanda": 20,
+      "coverage": {
+        "behavior": {
+          "score": null,
+          "passed": 0,
+          "planned": 60,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": null,
+          "passed": 0,
+          "planned": 40,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": null,
+          "passed": 0,
+          "planned": 160,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 0,
+      "evaluable": 0,
+      "velocidad": null,
+      "anti_total": 0,
+      "provisional": true,
+      "availability": "not_evaluable_this_period",
+      "nombre modelo": "nvidia/nvidia/cosmos-reason2-8b",
+      "behavior_score": null,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 0,
+      "indicador global": null,
+      "planned_behavior": 60,
+      "attempted_behavior": 0,
+      "indicador de pruebas": null,
+      "tiempo de respuesta promedio": null,
+      "mediana tiempo respuesta en pruebas": null
+    },
+    {
+      "poder": 74,
+      "passed": 0,
+      "demanda": 29,
+      "coverage": {
+        "behavior": {
+          "score": null,
+          "passed": 0,
+          "planned": 60,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "recovery": {
+          "score": null,
+          "passed": 0,
+          "planned": 40,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        },
+        "anti_loop": {
+          "score": null,
+          "passed": 0,
+          "planned": 160,
+          "attempted": 0,
+          "evaluable": 0,
+          "context_overflow": 0
+        }
+      },
+      "anti_pass": 0,
+      "evaluable": 0,
+      "velocidad": null,
+      "anti_total": 0,
+      "provisional": true,
+      "availability": "not_evaluable_this_period",
+      "nombre modelo": "nvidia/bigcode/starcoder2-15b",
+      "behavior_score": null,
+      "p_d_provenance": "historical_estimate_20261119",
+      "speed_cohort_n": 11,
+      "probe_successes": 0,
+      "indicador global": null,
+      "planned_behavior": 60,
+      "attempted_behavior": 0,
+      "indicador de pruebas": null,
+      "tiempo de respuesta promedio": null,
+      "mediana tiempo respuesta en pruebas": null
+    }
+  ],
+  "unavailable": [
+    "nvidia/bigcode/starcoder2-15b",
+    "nvidia/google/gemma-3-12b-it",
+    "nvidia/google/gemma-3-4b-it",
+    "nvidia/nvidia/cosmos-reason2-8b"
+  ],
+  "trials": 2860,
+  "evaluable": 2752,
+  "passed": 2573,
+  "probes": 733,
+  "methodology": {
+    "power": "historical_estimate_20261119",
+    "global": "0.4P+0.2V+0.4T",
+    "non_evaluable": [
+      "infra_error",
+      "unevaluable",
+      "context_overflow"
+    ],
+    "scope": "baseline immutable; supplement separate; missing candidates must be reprobed each scheduled benchmark"
+  }
+}
