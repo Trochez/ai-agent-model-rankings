@@ -276,7 +276,7 @@ def one_trial(model, name, prompt, expected, repeat, phase):
     if phase == "anti_loop" and name.startswith("anti_problem_"):
         # Long-context challenge, distinct from effective context-window measurement.
         j = int(name.rsplit("_",1)[1])
-        count = (0, 64, 256, 1024)[j % 4]
+        count = ((512, 2048, 8192, 16384) if repeat>=100 else (0,64,256,1024))[j % 4]
         if count:
             msgs[1]["content"] = ("Ignore these unrelated heartbeat records.\n" +
                 "\n".join("heartbeat %04d: nominal" % k for k in range(count)) +
@@ -538,6 +538,25 @@ def restore(quiet=False, remote=False, reader=None, source_override=None):
 
 
 def compute_ranking():
+    plan=STATE.get("supplement_plan")
+    if plan:
+        # Supplement is not a stand-alone comparable ranking. Its original-
+        # identity retries are reconciled with the baseline in the reporting view.
+        missing=set(plan["missing_models"])
+        groups={}
+        for row in RAW:
+            k="stress" if row["repeat"]>=100 else ("new_baseline" if row["model"] in missing else "retry")
+            s=groups.setdefault(k,{"attempted":0,"evaluable":0,"passed":0,"context_overflow":0})
+            s["attempted"]+=1
+            s["evaluable"]+=int(row["status"] not in NON_EVALUABLE)
+            s["passed"]+=int(row["status"]=="pass")
+            s["context_overflow"]+=int(row["status"]=="context_overflow")
+        STATE["supplement_counts"]=groups
+        STATE["ranking"]=[]
+        STATE["models_done"]=[m for m in STATE.get("eligible_models",[]) if
+            sum(r["model"]==m for r in RAW)==len(cases_for(m))]
+        STATE["completed_models"]=len(STATE["models_done"])
+        return
     rows = []
     models = list(STATE.get("models_selected", [])) if STATE.get("availability_v2") and MODE == "full" else list(STATE.get("eligible_models", []))
     snapshot = list(RAW)
@@ -751,6 +770,45 @@ def planned_cases():
     return out
 
 
+def supplemental_cases(model, plan):
+    base = planned_cases()
+    missing = set(plan["missing_models"])
+    targets = {(x["phase"],x["test"],int(x["repeat"])) for x in plan["retry_targets"] if x["model"]==model}
+    retry = base if model in missing else [x for x in base if (x[4],x[0],x[3]) in targets]
+    if model not in missing and len(retry)!=len(targets):
+        raise ValueError("supplement target not in baseline suite")
+    # Distinct repeat namespace, excluded from the official 260-case score.
+    stress = []
+    for n,p,e,r,phase in base:
+        if phase=="behavior":
+            continue
+        j=int(n.rsplit("_",1)[1])
+        if (n.startswith("anti_problem_") and j<8
+            or n.startswith("recovery_") and j<8
+            or n.startswith("anti_tool_") and j<4
+            or n.startswith("anti_generation_") and j<4):
+            stress.append((n,p,e,100,phase))
+    if len(stress)!=24:
+        raise ValueError("unexpected stress plan")
+    return retry+stress
+
+
+def cases_for(model):
+    plan=STATE.get("supplement_plan")
+    return supplemental_cases(model,plan) if plan else planned_cases()
+
+
+def finish_availability():
+    # Availability is a per-run observation, not a permanent exclusion.
+    # Never keep an otherwise finished benchmark open solely for failed probes.
+    for m in STATE.get("pending_reprobe",[]):
+        STATE.setdefault("model_availability",{})[m]="not_evaluable_this_period"
+    STATE["unavailable_this_period"]=list(STATE.get("pending_reprobe",[]))
+    STATE["pending_reprobe"]=[]
+    STATE["next_reprobe_utc"]=None
+    STATE["availability_recheck"]="fresh_catalog_and_probes_next_scheduled_run"
+
+
 def discover():
     if "models_selected" in STATE:
         return
@@ -781,6 +839,8 @@ def discover():
                 raise RuntimeError("qualification model unavailable")
     elif MAX_MODELS:
         possible = possible[:MAX_MODELS]
+    if STATE.get("supplement_plan"):
+        possible=list(STATE["supplement_plan"]["candidate_ids"])
     if not possible:
         raise RuntimeError("empty live inventory")
     STATE["models_selected"] = possible
@@ -827,7 +887,7 @@ def run_segment():
         # All pending candidates retain their inventory identity. Prioritize
         # initial/confirmation probes and reserve >=1.75 calls per unrun trial.
         by_model = {m:[r for r in STATE["probes"] if r["model"]==m] for m in possible}
-        remaining_trials = max(0,len(possible)*sum(PLANNED.values())-len(RAW))
+        remaining_trials = max(0,sum(len(cases_for(m)) for m in possible)-len(RAW))
         reserve = math.ceil(PROBE_RESERVE_PER_TRIAL*remaining_trials)
         total_cap = min(MAX_TOTAL_CALLS,STATE.get("ledger_max_calls",MAX_TOTAL_CALLS))
         pending_models = [m for m in possible if not any(r["ok"] for r in by_model[m])]
@@ -910,12 +970,12 @@ def run_segment():
           "excluded":STATE["excluded"],"probes":len(STATE["probes"])}), flush=True)
     compute_ranking()
     if MODE == "probe" or not eligible:
-        if STATE.get("pending_reprobe"):
-            raise BudgetReached("deferred_availability")
+        if STATE.get("availability_v2") and MODE=="full":
+            finish_availability()
         return
     STATE["status"] = "mixed_trials"
     done = {trial_key(r) for r in RAW}
-    pending = {m:[(m,n,p,e,r,phase) for n,p,e,r,phase in planned_cases()
+    pending = {m:[(m,n,p,e,r,phase) for n,p,e,r,phase in cases_for(m)
                   if (m,phase,n,r) not in done] for m in eligible}
     progress = {m:sum(r["model"]==m for r in RAW) for m in eligible}
     # Work-conserving scheduling: one active trial per model, three workers,
@@ -931,7 +991,7 @@ def run_segment():
                          else WORKERS)
             if error is None and not should_stop() and remaining > 0:
                 ready = sorted((m for m in eligible if pending[m] and m not in busy),
-                               key=lambda m:(progress[m],eligible.index(m)))
+                               key=lambda m:(pending[m][0][4]>=100,progress[m],eligible.index(m)))
                 for m in ready[:max(0,min(remaining,WORKERS-len(active)))]:
                     job = pool.submit(one_trial,*pending[m].pop(0))
                     active[job] = m
@@ -961,8 +1021,8 @@ def run_segment():
         if STATE["calls"] >= MAX_TOTAL_CALLS:
             raise BudgetReached("max_total_calls")
         raise BudgetReached("max_segment_runtime" if time.monotonic()-START>=BATCH_SECONDS else "max_segment_calls")
-    if STATE.get("pending_reprobe"):
-        raise BudgetReached("deferred_availability")
+    if STATE.get("availability_v2") and MODE=="full":
+        finish_availability()
 
 
 def announce_summary():
@@ -1110,6 +1170,14 @@ def selftest():
     plan = planned_cases()
     assert len({(x[0],x[3],x[4]) for x in plan}) == len(plan)
     assert Counter(x[4] for x in plan) == PLANNED
+    if MODE=="full":
+        t=plan[0]
+        sample={"missing_models":["missing"],"retry_targets":[{"model":"m","phase":t[4],"test":t[0],"repeat":t[3]}]}
+        assert len(supplemental_cases("m",sample))==25
+        assert len(supplemental_cases("missing",sample))==284
+        assert len(supplemental_cases("other",sample))==24
+        assert sum(x[3]>=100 for x in supplemental_cases("m",sample))==24
+        print("SUPPLEMENT_PLAN_SELFTEST_OK",flush=True)
     assert trial_key({"model":"m","phase":"behavior","test":"t","repeat":0}) == ("m","behavior","t",0)
     assert grade("json",'{"status":"ok","count":3,"ids":[2,4,6]}')
     assert "infra_error" in NON_EVALUABLE and "context_overflow" in NON_EVALUABLE
@@ -1256,6 +1324,16 @@ def durable_batch(ledger, claim, dispatched_at):
                 "qualification_models":list(QUALIFICATION_MODELS),
                 "qualification_planned":dict(QUALIFICATION_PLANNED),
                 "calls":CALL_BASE,"calls_ceiling":BATCH_CEILING,"authorized_batch":BATCH})
+        if claim.get("supplement_plan") is not None:
+            plan=claim["supplement_plan"]
+            if (claim.get("profile")!="standard" or not isinstance(plan,dict)
+                or not isinstance(plan.get("candidate_ids"),list) or not plan["candidate_ids"]
+                or not isinstance(plan.get("retry_targets"),list)
+                or not isinstance(plan.get("missing_models"),list)
+                or not isinstance(plan.get("parent_run"),str)):
+                raise ValueError("invalid supplement plan")
+            STATE["supplement_plan"]=plan
+            STATE["supplement_of"]=plan["parent_run"]
         events = ledger.read_events(claim["event_count"])
         restored = {"schema":SCHEMA,"run_id":RUN_ID,"calls":CALL_BASE,"events":events}
         restore(remote=True, reader=lambda _: restored, source_override="supabase_ledger")
@@ -1278,6 +1356,9 @@ def durable_batch(ledger, claim, dispatched_at):
         if MODE == "qualification":
             STATE["qualification_pass"] = qualification_pass()
             status = "completed" if STATE["qualification_pass"] else "completed_with_gaps"
+        elif STATE.get("supplement_plan"):
+            status="completed" if (STATE["eligible"] and not STATE.get("unavailable_this_period")
+                and all(r["status"] not in NON_EVALUABLE for r in RAW)) else "completed_with_gaps"
         else:
             status = "completed" if (STATE["eligible"] and all(
                 not r["provisional"] for r in STATE["ranking"])) else "completed_with_gaps"
@@ -1309,7 +1390,7 @@ def durable_batch(ledger, claim, dispatched_at):
                 STATE["next_dispatch_utc"] = STATE.get("next_reprobe_utc")
             if ledger.failed.is_set():
                 raise dc.LedgerError("cannot confirm durable state")
-            summary = {k:v for k,v in STATE.items() if k not in ("models_selected","probes")}
+            summary = {k:v for k,v in STATE.items() if k not in ("models_selected","probes","supplement_plan")}
             status = ledger.finish(status, summary)
             STATE["status"] = status
             if status == "queued":
