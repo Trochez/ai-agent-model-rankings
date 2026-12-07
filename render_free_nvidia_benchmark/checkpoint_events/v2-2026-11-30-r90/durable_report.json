@@ -1,0 +1,547 @@
+{
+  "schema": 2,
+  "checkpoint_source": "supabase_ledger",
+  "run_id": "v2-2026-11-30-r90",
+  "status": "completed_with_gaps",
+  "calls": 614,
+  "batch": 5,
+  "deadline": "2026-12-07 04:00:00+00",
+  "parent_run": "v2-2026-11-30-r4",
+  "counts": {
+    "retry": {
+      "passed": 77,
+      "attempted": 108,
+      "evaluable": 81,
+      "context_overflow": 0
+    },
+    "stress": {
+      "passed": 221,
+      "attempted": 264,
+      "evaluable": 241,
+      "context_overflow": 2
+    }
+  },
+  "unavailable": [
+    "nvidia/bigcode/starcoder2-15b",
+    "nvidia/google/gemma-3-12b-it",
+    "nvidia/google/gemma-3-4b-it",
+    "nvidia/nvidia/cosmos-reason2-8b"
+  ],
+  "trials": 372,
+  "details": [
+    {
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "phase": "anti_loop",
+      "category": "retry",
+      "attempted": 4,
+      "evaluable": 4,
+      "passed": 4
+    },
+    {
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 16
+    },
+    {
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "phase": "behavior",
+      "category": "retry",
+      "attempted": 2,
+      "evaluable": 2,
+      "passed": 2
+    },
+    {
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 8
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "anti_loop",
+      "category": "retry",
+      "attempted": 3,
+      "evaluable": 3,
+      "passed": 3
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 16
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "behavior",
+      "category": "retry",
+      "attempted": 3,
+      "evaluable": 3,
+      "passed": 3
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "recovery",
+      "category": "retry",
+      "attempted": 7,
+      "evaluable": 7,
+      "passed": 5
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 5
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "anti_loop",
+      "category": "retry",
+      "attempted": 50,
+      "evaluable": 32,
+      "passed": 32
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 3,
+      "passed": 3
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "behavior",
+      "category": "retry",
+      "attempted": 16,
+      "evaluable": 9,
+      "passed": 9
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "recovery",
+      "category": "retry",
+      "attempted": 9,
+      "evaluable": 7,
+      "passed": 7
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 3,
+      "passed": 3
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 11
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 8
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 16
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 8
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 14,
+      "passed": 14
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 8
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 15
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 8
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 16
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 8
+    },
+    {
+      "model": "nvidia/poolside/laguna-xs-2.1",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 10
+    },
+    {
+      "model": "nvidia/poolside/laguna-xs-2.1",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 7
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "anti_loop",
+      "category": "retry",
+      "attempted": 5,
+      "evaluable": 5,
+      "passed": 4
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 16,
+      "passed": 15
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "behavior",
+      "category": "retry",
+      "attempted": 1,
+      "evaluable": 1,
+      "passed": 1
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "recovery",
+      "category": "retry",
+      "attempted": 1,
+      "evaluable": 1,
+      "passed": 1
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 8,
+      "passed": 7
+    },
+    {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "phase": "anti_loop",
+      "category": "retry",
+      "attempted": 6,
+      "evaluable": 6,
+      "passed": 5
+    },
+    {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "phase": "anti_loop",
+      "category": "stress",
+      "attempted": 16,
+      "evaluable": 15,
+      "passed": 14
+    },
+    {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "phase": "recovery",
+      "category": "retry",
+      "attempted": 1,
+      "evaluable": 1,
+      "passed": 1
+    },
+    {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "phase": "recovery",
+      "category": "stress",
+      "attempted": 8,
+      "evaluable": 6,
+      "passed": 5
+    }
+  ],
+  "effective_baseline": [
+    {
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 160
+    },
+    {
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 60
+    },
+    {
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 40
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 160
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 58
+    },
+    {
+      "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 30
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 142,
+      "passed": 142
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 53,
+      "passed": 53
+    },
+    {
+      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 38,
+      "passed": 38
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 125
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 55
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 40
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 160
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 59
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 40
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 160
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 45
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 40
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 152
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 58
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 40
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 160
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 59
+    },
+    {
+      "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 40
+    },
+    {
+      "model": "nvidia/poolside/laguna-xs-2.1",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 117
+    },
+    {
+      "model": "nvidia/poolside/laguna-xs-2.1",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 45
+    },
+    {
+      "model": "nvidia/poolside/laguna-xs-2.1",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 33
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 148
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 58
+    },
+    {
+      "model": "nvidia/stepfun-ai/step-5-preview",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 37
+    },
+    {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "phase": "anti_loop",
+      "attempted": 160,
+      "evaluable": 160,
+      "passed": 148
+    },
+    {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "phase": "behavior",
+      "attempted": 60,
+      "evaluable": 60,
+      "passed": 56
+    },
+    {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "phase": "recovery",
+      "attempted": 40,
+      "evaluable": 40,
+      "passed": 34
+    }
+  ],
+  "methodology": "Stress excluded from comparable baseline; only evaluable retries replace non-evaluable originals."
+}
